@@ -1,0 +1,85 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>3D Boids with Octree</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <canvas id="simulationCanvas"></canvas>
+
+  <div id="hint">Drag to rotate · scroll to zoom</div>
+
+  <aside id="ui" aria-label="Simulation Controls">
+    <label>
+      Speed
+      <input id="speedSlider" type="range" min="0" max="3" step="0.05" value="1">
+      <span id="speedValue">1.00×</span>
+    </label>
+
+    <label>
+      Boids
+      <input id="countSlider" type="range" min="50" max="1500" step="50" value="600">
+      <span id="countValue">600</span>
+    </label>
+
+    <label>
+      <span>Show octree</span>
+      <input id="showOctreeCheckbox" type="checkbox" checked>
+    </label>
+
+    <label>
+      Shape
+      <select id="shapeSelect">
+        <option value="line">Line</option>
+        <option value="dot">Dot</option>
+        <option value="arrow">Arrow</option>
+        <option value="cone">Cone</option>
+        <option value="bird">Bird</option>
+      </select>
+    </label>
+
+    <label>
+      Color by
+      <select id="colorModeSelect">
+        <option value="heading">Heading</option>
+        <option value="speed">Speed</option>
+        <option value="depth">Depth</option>
+        <option value="rainbow">Rainbow</option>
+        <option value="solid">Solid</option>
+      </select>
+    </label>
+
+    <label>
+      Preset
+      <select id="presetSelect">
+        <option value="ocean">Ocean</option>
+        <option value="sunset">Sunset</option>
+        <option value="neon">Neon</option>
+        <option value="mono">Mono</option>
+        <option value="custom">Custom</option>
+      </select>
+    </label>
+
+    <div class="color-row">
+      <label>
+        Boids
+        <input id="boidColorInput" type="color" value="#3fb8ff">
+      </label>
+      <label>
+        Background
+        <input id="bgColorInput" type="color" value="#0b1020">
+      </label>
+      <label>
+        Octree
+        <input id="treeColorInput" type="color" value="#5ec8ff">
+      </label>
+    </div>
+
+    <div id="stats" aria-live="polite"></div>
+  </aside>
+
+  <script type="module" src="js/main.js"></script>
+</body>
+</html>
