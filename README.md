@@ -2,7 +2,7 @@
 
 An interactive 3D flocking simulation built with vanilla JavaScript and HTML5 Canvas. Uses an **Octree** data structure to accelerate nearest-neighbor queries from $O(N^2)$ down to $O(N \log N)$, complete with real-time wireframe octree visualization and performance metrics.
 
-![alt text](app.png)
+![alt](app.gif)
 
 ## Features
 
