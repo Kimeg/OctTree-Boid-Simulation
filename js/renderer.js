@@ -1,63 +1,21 @@
-import { WORLD_HALF_SIZE, MIN_SPEED, MAX_SPEED } from './simulation.js';
-import { hexToHSL, hexToRGBA } from './utils.js';
-
-const CAMERA_DISTANCE = 420;
-const TWO_PI = Math.PI * 2;
+import { SIMULATION_CONFIG } from './config.js';
+import { hexToHSL, hexToRGBA } from './color.js';
+import { OrbitCamera } from './camera.js';
+import { drawBoidShape } from './shapes.js';
 
 export class BoidRenderer {
   constructor(canvas) {
     this.canvas = canvas;
     this.ctx = canvas.getContext('2d');
+    this.camera = new OrbitCamera(canvas);
 
     this.width = 0;
     this.height = 0;
     this.dpr = 1;
-
-    // Camera orbit state
-    this.yaw = 0.6;
-    this.pitch = 0.35;
-    this.zoom = 1;
-    this.isDragging = false;
-    this.lastPointerX = 0;
-    this.lastPointerY = 0;
-
     this.flapTime = 0;
 
-    this.bindEvents();
-    this.resize();
-  }
-
-  bindEvents() {
     window.addEventListener('resize', () => this.resize());
-
-    this.canvas.addEventListener('pointerdown', (e) => {
-      this.isDragging = true;
-      this.lastPointerX = e.clientX;
-      this.lastPointerY = e.clientY;
-      this.canvas.setPointerCapture(e.pointerId);
-    });
-
-    this.canvas.addEventListener('pointerup', () => {
-      this.isDragging = false;
-    });
-
-    this.canvas.addEventListener('pointermove', (e) => {
-      if (!this.isDragging) return;
-      this.yaw += (e.clientX - this.lastPointerX) * 0.006;
-      this.pitch = Math.max(-1.4, Math.min(1.4, this.pitch + (e.clientY - this.lastPointerY) * 0.006));
-      this.lastPointerX = e.clientX;
-      this.lastPointerY = e.clientY;
-    });
-
-    this.canvas.addEventListener(
-      'wheel',
-      (e) => {
-        e.preventDefault();
-        const zoomFactor = e.deltaY < 0 ? 1.08 : 0.92;
-        this.zoom = Math.max(0.4, Math.min(2.5, this.zoom * zoomFactor));
-      },
-      { passive: false }
-    );
+    this.resize();
   }
 
   resize() {
@@ -68,43 +26,15 @@ export class BoidRenderer {
     this.canvas.height = this.height * this.dpr;
   }
 
-  /**
-   * Projects a 3D world point onto 2D screen coordinates.
-   * Returns { x, y, scale, depthZ }.
-   */
-  project(x, y, z) {
-    const cosYaw = Math.cos(this.yaw);
-    const sinYaw = Math.sin(this.yaw);
-    const cosPitch = Math.cos(this.pitch);
-    const sinPitch = Math.sin(this.pitch);
-
-    // Rotate around Y axis (yaw)
-    const x1 = x * cosYaw - z * sinYaw;
-    const z1 = x * sinYaw + z * cosYaw;
-
-    // Rotate around X axis (pitch)
-    const y1 = y * cosPitch - z1 * sinPitch;
-    const z2 = y * sinPitch + z1 * cosPitch;
-
-    const perspectiveDist = CAMERA_DISTANCE - z2;
-    const scale = (Math.min(this.width, this.height) * 1.05 * this.zoom) / Math.max(perspectiveDist, 20);
-
-    return {
-      x: this.width / 2 + x1 * scale,
-      y: this.height / 2 - y1 * scale,
-      scale,
-      depthZ: z2,
-    };
+  projectPoint(x, y, z) {
+    return this.camera.project(x, y, z, this.width, this.height);
   }
 
-  /**
-   * Queues wireframe edges for a 3D cube into the current canvas path.
-   */
   drawWireframeBox(cx, cy, cz, halfSize) {
     const corners = [];
     for (let i = 0; i < 8; i++) {
       corners.push(
-        this.project(
+        this.projectPoint(
           cx + (i & 1 ? halfSize : -halfSize),
           cy + (i & 2 ? halfSize : -halfSize),
           cz + (i & 4 ? halfSize : -halfSize)
@@ -122,113 +52,30 @@ export class BoidRenderer {
     }
   }
 
-  /**
-   * Draws an individual boid using its projected screen position and chosen shape style.
-   */
-  drawBoidShape(boid, projected, speed, shape) {
-    const { ctx } = this;
-    const { x: screenX, y: screenY, scale } = projected;
+  computeBoidStrokeStyle(boid, speed, depthAlpha, baseHSL, colorMode) {
+    const { minSpeed, maxSpeed } = SIMULATION_CONFIG;
+    let hue = baseHSL[0];
 
-    // Unit forward direction vector
-    const dirX = boid.vx / speed;
-    const dirY = boid.vy / speed;
-    const dirZ = boid.vz / speed;
-
-    if (shape === 'dot') {
-      ctx.fillStyle = ctx.strokeStyle;
-      ctx.beginPath();
-      ctx.arc(screenX, screenY, Math.max(1.2, scale * 1.8), 0, TWO_PI);
-      ctx.fill();
-      return;
+    if (colorMode === 'heading') {
+      hue += (boid.vy / speed) * 60 + (boid.vx / speed) * 40;
+    } else if (colorMode === 'speed') {
+      hue += ((speed - minSpeed) / (maxSpeed - minSpeed)) * 120;
+    } else if (colorMode === 'depth') {
+      hue += (1 - depthAlpha) * 120;
+    } else if (colorMode === 'rainbow') {
+      hue = Math.atan2(boid.vz, boid.vx) * (180 / Math.PI) + 180;
     }
 
-    if (shape === 'line') {
-      const tail = this.project(boid.x - dirX * 7, boid.y - dirY * 7, boid.z - dirZ * 7);
-      ctx.lineWidth = Math.max(1, scale * 0.036);
-      ctx.beginPath();
-      ctx.moveTo(tail.x, tail.y);
-      ctx.lineTo(screenX, screenY);
-      ctx.stroke();
-      return;
-    }
+    const saturation = colorMode === 'solid' ? baseHSL[1] : Math.max(baseHSL[1], 70);
+    const lightness = Math.min(95, baseHSL[2] * (0.75 + depthAlpha * 0.35));
 
-    // Construct local orthonormal basis (forward = dir, right = side, up = up)
-    let sideX = -dirZ;
-    let sideZ = dirX;
-    const sideLen = Math.hypot(sideX, sideZ);
-
-    if (sideLen < 1e-3) {
-      sideX = 1;
-      sideZ = 0;
-    } else {
-      sideX /= sideLen;
-      sideZ /= sideLen;
-    }
-
-    const upX = -sideZ * dirY;
-    const upY = sideZ * dirX - sideX * dirZ;
-    const upZ = sideX * dirY;
-
-    const localToScreen = (forward, side, up) =>
-      this.project(
-        boid.x + dirX * forward + sideX * side + upX * up,
-        boid.y + dirY * forward + upY * up,
-        boid.z + dirZ * forward + sideZ * side + upZ * up
-      );
-
-    const fillPolygon = (...points) => {
-      ctx.beginPath();
-      points.forEach((pt, idx) => (idx === 0 ? ctx.moveTo(pt.x, pt.y) : ctx.lineTo(pt.x, pt.y)));
-      ctx.closePath();
-      ctx.fill();
-    };
-
-    ctx.fillStyle = ctx.strokeStyle;
-
-    if (shape === 'arrow') {
-      fillPolygon(
-        localToScreen(5, 0, 0),
-        localToScreen(-5, 3, 0),
-        localToScreen(-3, 0, 0),
-        localToScreen(-5, -3, 0)
-      );
-    } else if (shape === 'cone') {
-      const tip = localToScreen(5, 0, 0);
-      const baseA = localToScreen(-4, 2.6, 0);
-      const baseB = localToScreen(-4, -1.3, 2.25);
-      const baseC = localToScreen(-4, -1.3, -2.25);
-      const baseAlpha = ctx.globalAlpha;
-
-      ctx.globalAlpha = baseAlpha * 0.55;
-      fillPolygon(tip, baseA, baseB);
-      ctx.globalAlpha = baseAlpha * 0.8;
-      fillPolygon(tip, baseB, baseC);
-      ctx.globalAlpha = baseAlpha;
-      fillPolygon(tip, baseC, baseA);
-    } else if (shape === 'bird') {
-      const flapOffset = Math.sin(this.flapTime + boid.wingPhase) * 4;
-      const center = localToScreen(1, 0, 0);
-      const head = localToScreen(4, 0, 0);
-      const tail = localToScreen(-4, 0, 0);
-      const leftWing = localToScreen(-3, 6, flapOffset);
-      const rightWing = localToScreen(-3, -6, flapOffset);
-
-      ctx.lineWidth = Math.max(1, scale * 0.03);
-      ctx.beginPath();
-      ctx.moveTo(leftWing.x, leftWing.y);
-      ctx.lineTo(center.x, center.y);
-      ctx.lineTo(rightWing.x, rightWing.y);
-      ctx.moveTo(tail.x, tail.y);
-      ctx.lineTo(head.x, head.y);
-      ctx.stroke();
-    }
+    return `hsla(${hue}, ${saturation}%, ${lightness}%, ${depthAlpha})`;
   }
 
-  /**
-   * Renders the full scene (bounding box, octree grid, and depth-sorted boids).
-   */
   render(simulation, options) {
     const { ctx } = this;
+    const { worldHalfSize } = SIMULATION_CONFIG;
+
     ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
     ctx.clearRect(0, 0, this.width, this.height);
     ctx.lineCap = 'round';
@@ -237,10 +84,10 @@ export class BoidRenderer {
     ctx.strokeStyle = 'rgba(160, 180, 255, 0.35)';
     ctx.lineWidth = 1.2;
     ctx.beginPath();
-    this.drawWireframeBox(0, 0, 0, WORLD_HALF_SIZE);
+    this.drawWireframeBox(0, 0, 0, worldHalfSize);
     ctx.stroke();
 
-    // 2. Octree leaf partitions
+    // 2. Octree leaf nodes
     if (options.showOctree && simulation.octree) {
       ctx.strokeStyle = hexToRGBA(options.treeColor, 0.2);
       ctx.lineWidth = 1;
@@ -255,31 +102,26 @@ export class BoidRenderer {
     const baseHSL = hexToHSL(options.boidColor);
     const projectedBoids = simulation.boids.map((boid) => ({
       boid,
-      projected: this.project(boid.x, boid.y, boid.z),
+      projected: this.projectPoint(boid.x, boid.y, boid.z),
     }));
 
     projectedBoids.sort((a, b) => a.projected.depthZ - b.projected.depthZ);
+
+    const projectFn = (x, y, z) => this.projectPoint(x, y, z);
 
     for (const { boid, projected } of projectedBoids) {
       const speed = Math.hypot(boid.vx, boid.vy, boid.vz) || 1;
       const depthAlpha = Math.max(0.25, Math.min(1, 0.65 + projected.depthZ / 300));
 
-      let hue = baseHSL[0];
-      if (options.colorMode === 'heading') {
-        hue += (boid.vy / speed) * 60 + (boid.vx / speed) * 40;
-      } else if (options.colorMode === 'speed') {
-        hue += ((speed - MIN_SPEED) / (MAX_SPEED - MIN_SPEED)) * 120;
-      } else if (options.colorMode === 'depth') {
-        hue += (1 - depthAlpha) * 120;
-      } else if (options.colorMode === 'rainbow') {
-        hue = Math.atan2(boid.vz, boid.vx) * (180 / Math.PI) + 180;
-      }
+      ctx.strokeStyle = this.computeBoidStrokeStyle(
+        boid,
+        speed,
+        depthAlpha,
+        baseHSL,
+        options.colorMode
+      );
 
-      const saturation = options.colorMode === 'solid' ? baseHSL[1] : Math.max(baseHSL[1], 70);
-      const lightness = Math.min(95, baseHSL[2] * (0.75 + depthAlpha * 0.35));
-
-      ctx.strokeStyle = `hsla(${hue}, ${saturation}%, ${lightness}%, ${depthAlpha})`;
-      this.drawBoidShape(boid, projected, speed, options.shape);
+      drawBoidShape(ctx, boid, projected, speed, options.shape, this.flapTime, projectFn);
     }
   }
 }

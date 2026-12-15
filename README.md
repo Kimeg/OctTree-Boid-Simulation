@@ -1,59 +1,78 @@
 # 3D Boids with Octree Spatial Partitioning
 
-An interactive 3D flocking simulation built with vanilla JavaScript and HTML5 Canvas. Uses an **Octree** data structure to accelerate nearest-neighbor queries from $O(N^2)$ down to $O(N \log N)$, complete with real-time wireframe octree visualization and performance metrics.
+An interactive, dependency-free 3D flocking simulation built with vanilla JavaScript (ES Modules) and the HTML5 2D Canvas API. It implements Craig Reynolds' Boids algorithm accelerated by a dynamic 3D Octree, complete with real-time spatial grid visualization and performance telemetry.
 
-![alt](app.gif)
+![alt](./assets/gif/app.gif)
 
 ## Features
 
-- **Classic Craig Reynolds Boids Rules**: Implements **Alignment**, **Cohesion**, and **Separation** in 3D space with soft boundary repulsion.
-- **Octree Spatial Partitioning**: Dynamically subdivides the 3D volume each frame to minimize neighbor distance checks.
-- **Live Performance Comparison**: Displays real-time FPS alongside actual octree neighbor checks versus brute-force $N^2$ checks.
-- **Interactive 3D Camera**: Orbit around the flock by dragging and zoom smoothly with the scroll wheel (supports mouse and touch).
-- **Customizable Visuals**:
-  - **Boid Shapes**: Line, Dot, Arrow, 3D Shaded Cone, and Animated Flapping Bird.
-  - **Color Modes**: Heading, Speed, Depth, Rainbow, and Solid.
-  - **Color Themes**: Ocean, Sunset, Neon, Mono, or custom color pickers.
+- **3D Flocking Physics:** Simulates emergent swarming behavior using **Alignment**, **Cohesion**, **Separation**, and soft boundary steering forces.
+- **Octree Spatial Partitioning:** Dynamically rebuilds a 3D Octree every frame to reduce neighbor search complexity from $O(N^2)$ to $O(N \log N)$, displaying live neighbor-check comparisons against brute force.
+- **Custom Software 3D Renderer:** Projects 3D coordinates onto an HTML5 2D `<canvas>` with perspective scaling, back-to-front depth sorting (Painter's algorithm), and an interactive orbit camera.
+- **Customizable Visuals:**
+  - **5 Boid Shapes:** `Line`, `Dot`, `Arrow`, `Cone` (shaded 3D pyramid), and animated flapping `Bird`.
+  - **5 Color Modes:** `Heading`, `Speed`, `Depth`, `Rainbow`, and `Solid`.
+  - **Themes:** Built-in `Ocean`, `Sunset`, `Neon`, and `Mono` presets plus live custom color pickers.
+  - **Octree Overlay:** Toggleable wireframe rendering of active Octree leaf nodes.
 
 ## Getting Started
 
 Because the project uses native ES Modules (`<script type="module">`), it must be served over HTTP rather than opened directly via `file://`.
 
-### Option 1: VS Code Live Server
-1. Open the repository folder in VS Code.
-2. Right-click `index.html` and select **Open with Live Server**.
+1. **Clone the repository:**
+   ```bash
+   git clone https://github.com/your-username/3d-boids-octree.git
+   cd 3d-boids-octree
+   ```
 
-### Option 2: Python Local Server
-```bash
-# Python 3
-python -m http.server 8000
-```
-Then navigate to `http://localhost:8000` in your browser.
+2. **Start a local static server:**
+   Using Python:
+   ```bash
+   python3 -m http.server 8080
+   ```
+   Or using Node.js (`npx`):
+   ```bash
+   npx serve .
+   ```
 
-### Option 3: Node.js (`npx`)
-```bash
-npx serve .
-```
+3. **Open in your browser:**
+   Navigate to `http://localhost:8080`.
 
-## Project Structure
+## Controls
+
+| Control | Action |
+| :--- | :--- |
+| **Drag (Mouse / Touch)** | Orbit camera (yaw and pitch) around the simulation cube |
+| **Scroll Wheel** | Zoom in and out |
+| **Speed Slider** | Adjust simulation time scale (`0.00×` pause to `3.00×` fast-forward) |
+| **Boids Slider** | Dynamically scale population between `50` and `1,500` boids |
+| **Show Octree** | Toggle wireframe visualization of occupied spatial partitions |
+| **Shape / Color By / Preset** | Customize boid geometry, dynamic hue mapping, and color palette |
+
+## Project Architecture
 
 ```text
-├── index.html          # Main entry point and UI control overlay
-├── styles.css          # Responsive dark-mode glassmorphic styling
-├── README.md           # Project documentation
+├── index.html          # Viewport layout and floating control panel
+├── styles.css          # Responsive glassmorphism UI and CSS variables
 └── js/
-    ├── main.js         # Animation loop, sub-stepping, and UI event bindings
-    ├── octree.js       # 3D Octree insertion, subdivision, and sphere-AABB queries
-    ├── simulation.js   # Flocking physics, steering forces, and velocity clamping
-    ├── renderer.js     # Custom 3D perspective projection, camera orbit, and 2D Canvas drawing
-    └── utils.js        # Color conversion helpers (Hex to HSL/RGBA) and theme presets
+    ├── main.js         # Entry point, delta-time sub-stepping, and animation loop
+    ├── config.js       # Tunable simulation, octree, camera, and preset constants
+    ├── octree.js       # 3D Octree data structure and sphere-AABB intersection queries
+    ├── simulation.js   # Flocking rules, force integration, and boundary constraints
+    ├── camera.js       # Orbit camera state, pointer capture, and 3D perspective projection
+    ├── shapes.js       # Local orthonormal basis math and 2D shape drawing routines
+    ├── renderer.js     # Scene orchestration, depth sorting, and wireframe rendering
+    ├── ui.js           # DOM event listeners and live FPS / octree efficiency metrics
+    └── color.js        # Hex-to-HSL and Hex-to-RGBA conversion utilities
 ```
 
-## How It Works
+## How the Octree Optimization Works
 
-1. **Spatial Indexing (`octree.js`)**: At the start of every physics step, all boids are inserted into a root `Octree` node. Any node exceeding `CAPACITY` (8 boids) splits into 8 child octants up to `MAX_DEPTH` (6).
-2. **Range Querying (`simulation.js`)**: Rather than checking every boid against every other boid, each boid performs a sphere-vs-AABB intersection query (`querySphere`) against the octree to retrieve only candidates within its perception radius.
-3. **3D Projection (`renderer.js`)**: Without WebGL dependencies, 3D world coordinates are transformed by camera yaw and pitch matrices, perspective-projected onto the 2D canvas, and depth-sorted (Painter's algorithm) back-to-front.
+In a naive flocking simulation, every boid checks its distance against every other boid ($N^2$ checks per step). At 1,500 boids, that requires **2,250,000** checks per sub-step.
+
+1. **Insertion:** At the start of each simulation step, all boids are inserted into a root `Octree` node spanning the `200 × 200 × 200` world cube. When a leaf exceeds `8` boids (up to a max depth of `6`), it subdivides into 8 child octants.
+2. **Sphere Query:** Each boid queries the tree using its perception radius. Branches whose axis-aligned bounding boxes (AABBs) do not intersect the perception sphere are pruned immediately.
+3. **Telemetry:** The stats bar at the bottom of the control panel reports the exact number of candidate checks performed by the Octree versus the theoretical $N^2$ brute-force cost.
 
 ## License
 

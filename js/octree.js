@@ -1,9 +1,6 @@
-/**
- * 3D spatial partitioning tree used to accelerate nearest-neighbor queries.
- */
+import { OCTREE_CONFIG } from './config.js';
+
 export class Octree {
-  static CAPACITY = 8;
-  static MAX_DEPTH = 6;
   static neighborChecks = 0;
 
   constructor(centerX, centerY, centerZ, halfSize, depth = 0) {
@@ -17,26 +14,19 @@ export class Octree {
     this.children = null;
   }
 
-  /**
-   * Inserts a boid into the octree, subdividing the node if capacity is exceeded.
-   */
   insert(boid) {
     if (this.children) {
-      const octant = this.getOctantIndex(boid);
-      this.children[octant].insert(boid);
+      this.children[this.getOctantIndex(boid)].insert(boid);
       return;
     }
 
     this.items.push(boid);
 
-    if (this.items.length > Octree.CAPACITY && this.depth < Octree.MAX_DEPTH) {
+    if (this.items.length > OCTREE_CONFIG.capacity && this.depth < OCTREE_CONFIG.maxDepth) {
       this.subdivide();
     }
   }
 
-  /**
-   * Returns a bitmask index (0-7) indicating which child octant contains the boid.
-   */
   getOctantIndex(boid) {
     return (
       (boid.x > this.centerX ? 1 : 0) |
@@ -45,9 +35,6 @@ export class Octree {
     );
   }
 
-  /**
-   * Splits this leaf node into 8 child octants and redistributes existing items.
-   */
   subdivide() {
     const quarterSize = this.halfSize / 2;
     this.children = [];
@@ -69,16 +56,12 @@ export class Octree {
     }
 
     for (const boid of this.items) {
-      const octant = this.getOctantIndex(boid);
-      this.children[octant].insert(boid);
+      this.children[this.getOctantIndex(boid)].insert(boid);
     }
 
     this.items = [];
   }
 
-  /**
-   * Tests whether a sphere overlaps this node's axis-aligned bounding box (AABB).
-   */
   intersectsSphere(x, y, z, radius) {
     const dx = Math.max(Math.abs(x - this.centerX) - this.halfSize, 0);
     const dy = Math.max(Math.abs(y - this.centerY) - this.halfSize, 0);
@@ -86,9 +69,6 @@ export class Octree {
     return dx * dx + dy * dy + dz * dz <= radius * radius;
   }
 
-  /**
-   * Appends all boids within the query sphere into the `results` array.
-   */
   querySphere(x, y, z, radius, results) {
     if (!this.intersectsSphere(x, y, z, radius)) {
       return;
@@ -107,9 +87,6 @@ export class Octree {
     }
   }
 
-  /**
-   * Invokes a callback for every non-empty leaf node (used for wireframe rendering).
-   */
   forEachLeaf(callback) {
     if (this.children) {
       for (const child of this.children) {

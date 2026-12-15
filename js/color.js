@@ -1,10 +1,3 @@
-export const COLOR_PRESETS = {
-  ocean:  { boid: '#3fb8ff', bg: '#0b1020', tree: '#5ec8ff' },
-  sunset: { boid: '#ff7a45', bg: '#1a0f1f', tree: '#ffb36b' },
-  neon:   { boid: '#39ff88', bg: '#05050a', tree: '#ff3df2' },
-  mono:   { boid: '#cfd8ff', bg: '#000000', tree: '#666666' },
-};
-
 /**
  * Converts a 6-digit hex color string into [hue (0-360), saturation (0-100), lightness (0-100)].
  */
